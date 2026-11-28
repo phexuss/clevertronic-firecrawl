@@ -1,52 +1,68 @@
-# Clevertronic Telegram scraper bot
+# Clevertronic Telegram-бот
 
-Private Telegram bot that checks the Clevertronic iPhone 16 Pro Max page, collects the available color/storage options in **Wie neu**, and sends matching offers as a photo carousel with previous/next buttons and a link to each listing.
+Бот проверяет варианты iPhone 16 Pro Max в состоянии **Wie neu** через Firecrawl и отправляет подходящие предложения в Telegram фото-каруселью. По умолчанию он показывает варианты до **900 €** включительно. Автопроверка запускается раз в 6 часов.
 
-The carousel shows price, color, storage, battery information exposed on the page, and display/housing condition when an exact matching unit publishes it. If the site does not provide a field, the bot says so instead of guessing. The Firecrawl parser also saves its latest collected data to `data/iphone16pm_bot.json`; Telegram's owner and price snapshot are saved separately under `data/`.
+## Запуск на VPS через Docker Compose
 
-## 1. Configure keys
+На VPS нужны Docker Engine и команда `docker compose`. Python на сервер устанавливать не требуется.
 
-Create a bot with Telegram's **@BotFather** and copy its token into the existing `.env` file. Do not send the token in chat or commit `.env`.
+1. Скопируй проект на VPS. В папке проекта должны быть `Dockerfile`, `compose.yaml`, `requirements.txt` и оба файла `.py`.
+2. Создай рядом файл `.env` на VPS. Перенеси туда значение `FIRECRAWL_API_KEY` и добавь токен Telegram-бота:
 
-Keep your existing `FIRECRAWL_API_KEY` line, and add:
+   ```env
+   FIRECRAWL_API_KEY=твой_ключ_firecrawl
+   TELEGRAM_BOT_TOKEN=твой_токен_от_BotFather
+   TELEGRAM_CHAT_ID=
+   CHECK_INTERVAL_MINUTES=360
+   MAX_PRICE_EUR=900
+   ```
 
-```env
-TELEGRAM_BOT_TOKEN=your-token-from-BotFather
-# Optional. Leave blank to make the first private chat that sends /start the owner.
-TELEGRAM_CHAT_ID=
-CHECK_INTERVAL_MINUTES=360
-MAX_PRICE_EUR=900
+   Если `.env` уже есть, сохрани существующий ключ Firecrawl и добавь остальные строки. Не загружай `.env` в Git: Compose передаёт его контейнеру при запуске, а `.dockerignore` не включает его в Docker-образ.
+
+3. В каталоге проекта выполни:
+
+   ```sh
+   docker compose up -d --build
+   ```
+
+4. Открой личный чат с ботом и отправь `/start`. Если `TELEGRAM_CHAT_ID` пустой, этот чат станет владельцем бота.
+
+Бот использует Telegram long polling, поэтому входящие порты на VPS открывать не нужно. Для получения обновлений серверу нужен исходящий доступ к Telegram и Firecrawl.
+
+## Управление контейнером
+
+```sh
+# Смотреть работу и ошибки
+docker compose logs -f bot
+
+# Перезапустить после изменения настроек .env
+docker compose up -d --force-recreate bot
+
+# Остановить бот
+docker compose down
 ```
 
-The scripts now load `.env` themselves. Variables already set in Windows take precedence. They print whether the Firecrawl key was found, never its value.
+Собранные данные и состояние бота хранятся в Docker volume `bot_data`. Перезапуск и `docker compose down` их не удаляют.
 
-## 2. Install and run
+## Команды в Telegram
+
+- `/check` — собрать предложения сейчас.
+- `/offers` — показать последнюю подборку.
+- `/status` — показать время проверки и настройки.
+- `/interval 360` — изменить интервал, от 30 до 1440 минут.
+- `/stop` и `/resume` — поставить уведомления на паузу или возобновить.
+
+Чтобы изменить ценовой предел, поменяй `MAX_PRICE_EUR` в `.env` и пересоздай контейнер. Например, `MAX_PRICE_EUR=800`; значение `off` отключает предел. После изменения `compose.yaml`, Dockerfile или Python-кода используй `docker compose up -d --build`.
+
+## Локальный запуск без Docker
 
 ```powershell
 py -m pip install -r requirements.txt
 py .\clevertronic_iphone16pm_bot.py
 ```
 
-Open a private chat with your bot and send `/start`. Telegram requires the user to start a bot before it can send that chat messages. The bot claims that first private chat as its owner when `TELEGRAM_CHAT_ID` is blank.
-
-## Commands
-
-- `/check` — scrape now and show all current offers in a photo carousel.
-- `/offers` — show the latest saved selection.
-- `/status` — show the last check and current interval.
-- `/interval 360` — set automatic checks, from 30 to 1440 minutes.
-- `/stop` and `/resume` — pause or resume automatic notifications.
-
-Automatic checks run every 6 hours by default. The bot sends the initial selection once, then notifies about new variants or price drops. Each Firecrawl check fetches product pages, so the interval affects Firecrawl usage. Keep the bot process open in PowerShell; press `Ctrl+C` to stop it.
-
-The default price ceiling is **900 €**, inclusive. Offers above it are still read during a scrape but are not sent in Telegram. Change `MAX_PRICE_EUR` in `.env`; use `MAX_PRICE_EUR=off` to remove the ceiling.
-
-## JSON-only parser
-
-To run the scraper without Telegram:
+JSON-only парсер можно запустить отдельно:
 
 ```powershell
 py .\clevertronic_iphone16pm.py --out .\data\iphone16pm.json
 ```
-
-It prints progress for each Firecrawl page and writes the JSON to the path passed with `--out`.

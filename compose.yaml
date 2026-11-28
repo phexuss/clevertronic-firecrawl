@@ -1,0 +1,19 @@
+services:
+  bot:
+    build: .
+    image: clevertronic-iphone16pm-bot:local
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    volumes:
+      - bot_data:/app/data
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  bot_data:
